@@ -3,7 +3,7 @@ import sys
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 sys.stdout.reconfigure(encoding="utf-8")
-IDS = ["FP97Jei4MaQ", "dOAT9DV78qs", "FCr6LvK33pA", "yZGbcrYYecI", "JW0C4aHoRGw", "xk-vw3x_foU", "uHN9QFL94Z8", "f4cvMLUc_Kw", "_zAl49oOYEY", "1TVbtb7nf7A", "BBI4RaTFFLY", "tz3VHaDNZ5M", "2a4ajSPUzNA", "0Jx3JFhA9XM", "0ud0-ZbLZYA"]
+IDS = ["FP97Jei4MaQ", "dOAT9DV78qs", "FCr6LvK33pA", "yZGbcrYYecI", "JW0C4aHoRGw", "xk-vw3x_foU", "DP0ukxPDVJo", "Mr5S4m6hU7I", "93_T5yIe7-k", "1TVbtb7nf7A", "BBI4RaTFFLY", "tz3VHaDNZ5M", "2a4ajSPUzNA", "0Jx3JFhA9XM", "0ud0-ZbLZYA"]
 TITLE = "엑셀 가계부 → 자동화 (15편 시리즈)"
 DESC = """빈 엑셀에서 시작해 카드 문자가 몇 초 뒤 가계부에 기록되는 데까지, 한 편에 한 단계씩.
 1단계 엑셀 기초(EP1~6) → 2단계 수식 자동화(EP7~12) → 3단계 카드 문자 자동 수집(EP13~15)

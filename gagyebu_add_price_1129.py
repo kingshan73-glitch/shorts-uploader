@@ -6,7 +6,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 cfg = open(r"D:/Claude/kinghama/life/ebook/build/site_config.py", encoding="utf-8").read()
 PRICE = re.search(r'^KMONG_PRICE\s*=\s*"([^"]+)"', cfg, re.M).group(1)
 OLD, NEW = "크몽 판매 중 ▶", f"크몽 판매 중({PRICE}) ▶"
-IDS = ["FP97Jei4MaQ", "dOAT9DV78qs", "FCr6LvK33pA", "yZGbcrYYecI", "JW0C4aHoRGw", "xk-vw3x_foU", "uHN9QFL94Z8", "f4cvMLUc_Kw", "_zAl49oOYEY"]
+IDS = ["FP97Jei4MaQ", "dOAT9DV78qs", "FCr6LvK33pA", "yZGbcrYYecI", "JW0C4aHoRGw", "xk-vw3x_foU", "DP0ukxPDVJo", "Mr5S4m6hU7I", "93_T5yIe7-k"]
 y = build("youtube", "v3", credentials=Credentials.from_authorized_user_file("token_kingshan73_manage.json"))
 assert y.channels().list(part="snippet", mine=True).execute()["items"][0]["snippet"]["customUrl"] == "@jongsoohan7966"
 for v in y.videos().list(part="snippet", id=",".join(IDS)).execute()["items"]:
