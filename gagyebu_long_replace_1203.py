@@ -71,7 +71,17 @@ EPISODES = {
         "old_id": "",
         "shorts": (),
     },
+    6: {
+        "video": "ep6_할부자동계산/1-완성/6편_할부자동계산-03_1440p.mp4",
+        "subtitle": "ep6_할부자동계산/1-완성/6편_할부자동계산-02_날짜칸.srt",
+        "thumbnail": "ep6_할부자동계산/1-완성/6편_할부자동계산-02_날짜칸_썸네일.png",
+        "metadata": "ep6_할부자동계산/0-기획/유튜브_제목설명.md",
+        "publish_kst": "2026-12-16 19:00",
+        "old_id": "",
+        "shorts": (),
+    },
 }
+NEW_EPS = (5, 6)  # 교체가 아니라 신규 업로드(재생목록 미추가)
 
 LOG_FIELDS = (
     "timestamp", "ep", "old_id", "new_id", "file", "publishAt", "playlist_position",
@@ -410,7 +420,7 @@ def prepare_ep5_description(description: str, playlist_id: str) -> tuple[str, bo
     raise RuntimeError(f"5편 설명의 잘린 재생목록 URL이 정확히 1개가 아닙니다: {count}개")
 
 
-def make_ep5_body(metadata: dict[str, object], playlist_id: str) -> tuple[dict, bool]:
+def make_ep5_body(metadata: dict[str, object], playlist_id: str, ep: int = 5) -> tuple[dict, bool]:
     description, changed = prepare_ep5_description(str(metadata["description"]), playlist_id)
     return {
         "snippet": {
@@ -418,7 +428,7 @@ def make_ep5_body(metadata: dict[str, object], playlist_id: str) -> tuple[dict, 
             "categoryId": "27", "defaultLanguage": "ko", "defaultAudioLanguage": "ko",
         },
         "status": {
-            "privacyStatus": "private", "publishAt": publish_at_utc(5),
+            "privacyStatus": "private", "publishAt": publish_at_utc(ep),
             "selfDeclaredMadeForKids": False, "containsSyntheticMedia": False,
         },
     }, changed
@@ -587,7 +597,7 @@ def is_quota_exceeded(exc: BaseException) -> bool:
 
 
 def remaining_stages(ep: int, state: dict[str, str]) -> list[str]:
-    stages = EP5_STAGES if ep == 5 else REPLACEMENT_STAGES
+    stages = EP5_STAGES if ep in NEW_EPS else REPLACEMENT_STAGES
     return [stage for stage in stages if state.get(stage) != "ok"]
 
 
@@ -597,17 +607,17 @@ def run_preview(youtube, channel_id: str, eps: list[int], states: dict[int, dict
     print(f"[재생목록] {PLAYLIST_TITLE}: {playlist_id}")
     for ep in eps:
         state = states.get(ep, fresh_state(ep))
-        if ep == 5:
+        if ep in NEW_EPS:
             metadata_path = episode_paths(ep)["metadata"]
             if metadata_path.is_file():
                 metadata = parse_metadata(metadata_path)
                 _, changed = prepare_ep5_description(str(metadata["description"]), playlist_id)
                 print(
-                    f"[미리보기] EP5 신규 업로드, publishAt={publish_at_utc(5)}, "
+                    f"[미리보기] EP{ep} 신규 업로드, publishAt={publish_at_utc(ep)}, "
                     f"재생목록 추가=안 함, 설명 재생목록 ID 교정={'예' if changed else '이미 완료'}"
                 )
             else:
-                print("[미리보기] EP5 메타데이터 없음 — 온라인 계획만 표시")
+                print(f"[미리보기] EP{ep} 메타데이터 없음 — 온라인 계획만 표시")
             print(f"  남은 단계: {remaining_stages(ep, state)}")
             continue
         old_id = str(EPISODES[ep]["old_id"])
@@ -695,36 +705,36 @@ def run_replacement(
         raise
 
 
-def run_ep5(youtube, playlist_id: str, state: dict[str, str]) -> None:
-    state["file"] = str(episode_paths(5)["video"])
-    state["publishAt"] = publish_at_utc(5)
+def run_ep5(youtube, playlist_id: str, state: dict[str, str], ep: int = 5) -> None:
+    state["file"] = str(episode_paths(ep)["video"])
+    state["publishAt"] = publish_at_utc(ep)
     state["error"] = ""
     try:
-        metadata = parse_metadata(episode_paths(5)["metadata"])
-        body, changed = make_ep5_body(metadata, playlist_id)
+        metadata = parse_metadata(episode_paths(ep)["metadata"])
+        body, changed = make_ep5_body(metadata, playlist_id, ep)
         if changed:
-            print(f"[EP5] 설명 재생목록 ID 교정: {BAD_PLAYLIST_ID} → {playlist_id}")
+            print(f"[EP{ep}] 설명 재생목록 ID 교정: {BAD_PLAYLIST_ID} → {playlist_id}")
         if state.get("upload") != "ok" or not state.get("new_id"):
-            print("[EP5] 1440p 신규 업로드 시작")
-            state["new_id"] = upload_video(youtube, episode_paths(5)["video"], body)
+            print(f"[EP{ep}] 1440p 신규 업로드 시작")
+            state["new_id"] = upload_video(youtube, episode_paths(ep)["video"], body)
             state["upload"] = "ok"
             checkpoint(state)
-            print(f"[EP5] 업로드 완료: {state['new_id']}")
+            print(f"[EP{ep}] 업로드 완료: {state['new_id']}")
         if state.get("thumbnail") != "ok":
-            set_thumbnail(youtube, 5, state["new_id"])
+            set_thumbnail(youtube, ep, state["new_id"])
             state["thumbnail"] = "ok"
             checkpoint(state)
-            print("[EP5] 썸네일 완료")
+            print(f"[EP{ep}] 썸네일 완료")
         if state.get("caption") != "ok":
-            insert_caption(youtube, 5, state["new_id"])
+            insert_caption(youtube, ep, state["new_id"])
             state["caption"] = "ok"
             checkpoint(state)
-            print("[EP5] 자막 완료 (재생목록에는 추가하지 않음)")
+            print(f"[EP{ep}] 자막 완료 (재생목록에는 추가하지 않음)")
     except Exception as exc:
         state["error"] = "quotaExceeded" if is_quota_exceeded(exc) else f"{type(exc).__name__}: {exc}"
         checkpoint(state)
-        print(f"[중단] EP5: {state['error']}", file=sys.stderr)
-        print(f"[남은 단계] {remaining_stages(5, state)}", file=sys.stderr)
+        print(f"[중단] EP{ep}: {state['error']}", file=sys.stderr)
+        print(f"[남은 단계] {remaining_stages(ep, state)}", file=sys.stderr)
         if is_quota_exceeded(exc):
             raise QuotaStop("YouTube 할당량 초과") from exc
         raise
@@ -739,8 +749,8 @@ def run_apply(youtube, channel_id: str, eps: list[int], states: dict[int, dict[s
         expected_old = str(EPISODES[ep]["old_id"])
         if state.get("old_id", expected_old) not in ("", expected_old):
             raise RuntimeError(f"EP{ep} 체크포인트 old_id가 코드와 다릅니다: {state.get('old_id')}")
-        if ep == 5:
-            run_ep5(youtube, playlist_id, state)
+        if ep in NEW_EPS:
+            run_ep5(youtube, playlist_id, state, ep)
         else:
             run_replacement(youtube, channel_id, playlist_id, ep, state, states, timeout)
     verify_completed_links(youtube, states)
@@ -749,8 +759,8 @@ def run_apply(youtube, channel_id: str, eps: list[int], states: dict[int, dict[s
 def print_quota_estimate(eps: list[int]) -> None:
     print("[할당량 추정] 읽기·처리 폴링 제외, 설명에 실제 옛 ID가 있어 update한다고 가정")
     for ep in eps:
-        if ep == 5:
-            print("  EP5: 약 2,050 units (videos.insert 1600 + thumbnail 50 + caption 400)")
+        if ep in NEW_EPS:
+            print(f"  EP{ep}: 약 2,050 units (videos.insert 1600 + thumbnail 50 + caption 400)")
         else:
             shorts_units = 50 * len(EPISODES[ep]["shorts"])
             total = 1600 + 50 + 400 + 50 + 50 + 50 + 200 + shorts_units
