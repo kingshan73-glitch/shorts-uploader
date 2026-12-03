@@ -89,8 +89,17 @@ EPISODES = {
         "old_id": "",
         "shorts": (),
     },
+    8: {
+        "video": "ep8_연간요약과서식/1-완성/8편_연간요약과서식-03_1440p.mp4",
+        "subtitle": "ep8_연간요약과서식/1-완성/8편_연간요약과서식-02_점검수정.srt",
+        "thumbnail": "ep8_연간요약과서식/1-완성/8편_연간요약과서식-02_점검수정_썸네일.png",
+        "metadata": "ep8_연간요약과서식/0-기획/유튜브_제목설명.md",
+        "publish_kst": "2026-12-23 19:00",
+        "old_id": "",
+        "shorts": (),
+    },
 }
-NEW_EPS = (5, 6, 7)  # 교체가 아니라 신규 업로드(재생목록 미추가)
+NEW_EPS = (5, 6, 7, 8)  # 교체가 아니라 신규 업로드(재생목록 미추가)
 
 LOG_FIELDS = (
     "timestamp", "ep", "old_id", "new_id", "file", "publishAt", "playlist_position",
