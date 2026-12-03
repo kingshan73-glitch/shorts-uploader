@@ -8,7 +8,7 @@ PRICE = re.search(r'^KMONG_PRICE\s*=\s*"([^"]+)"', cfg, re.M).group(1)
 KURL = re.search(r'^KMONG_URL\s*=\s*"([^"]+)"', cfg, re.M).group(1)
 SEARCH = "※ 쇼츠에서는 링크가 눌리지 않을 수 있어요 → 크몽에서 「엑셀 가계부 12달 서식」 검색, 또는 채널 소개의 링크"
 IDS = ["FP97Jei4MaQ", "dOAT9DV78qs", "FCr6LvK33pA", "yZGbcrYYecI", "JW0C4aHoRGw", "xk-vw3x_foU", "DP0ukxPDVJo", "Mr5S4m6hU7I", "93_T5yIe7-k",
-       "1TVbtb7nf7A", "BBI4RaTFFLY", "tz3VHaDNZ5M", "2a4ajSPUzNA", "0Jx3JFhA9XM", "0ud0-ZbLZYA"]
+       "XJqAxfEbd5Q", "7hhrTZ3DTkg", "mwW4bEnfECI", "2a4ajSPUzNA", "0Jx3JFhA9XM", "0ud0-ZbLZYA"]
 CH_DESC = f"""엑셀 가계부 8년, 코딩 0 — 빈 엑셀에서 시작해 카드 문자가 몇 초 뒤 가계부에 기록되는 데까지 한 편에 한 단계씩 보여 드립니다.
 
 ▶ 시리즈 「엑셀 가계부 → 자동화」 15편: https://www.youtube.com/playlist?list=PLTO5SEudfKZc

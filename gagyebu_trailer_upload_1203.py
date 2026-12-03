@@ -20,7 +20,7 @@ COMMON_DESC = """가계부, 쓰다가 포기했나요? 계산은 엑셀이 하�
 엑셀 가계부 무료 강좌 8편 — 영상을 멈춰 가며 자기 엑셀에서 그대로 따라 하면 1년 가계부가 완성됩니다.
 
 ▶ 1편부터 보기: https://youtu.be/2Mm0AHqEvHo
-▶ 재생목록(엑셀 기초 4편): https://www.youtube.com/playlist?list={playlist}
+▶ 전체 강좌 재생목록(1~8편, 무료): https://www.youtube.com/playlist?list={playlist}
 ▶ 연습 파일 무료 · 글로 다시 보기: https://gagyebu-guide.vercel.app/
 ▶ 직접 만들기 귀찮다면 — 열두 달이 다 채워진 완성 서식(전자책): https://kmong.com/gig/865311
 
