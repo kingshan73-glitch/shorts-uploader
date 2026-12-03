@@ -80,8 +80,17 @@ EPISODES = {
         "old_id": "",
         "shorts": (),
     },
+    7: {
+        "video": "ep7_이월과검산/1-완성/7편_이월과검산-05_1440p.mp4",
+        "subtitle": "ep7_이월과검산/1-완성/7편_이월과검산-04_마무리수정.srt",
+        "thumbnail": "ep7_이월과검산/1-완성/7편_이월과검산-04_마무리수정_썸네일.png",
+        "metadata": "ep7_이월과검산/0-기획/유튜브_제목설명.md",
+        "publish_kst": "2026-12-18 19:00",
+        "old_id": "",
+        "shorts": (),
+    },
 }
-NEW_EPS = (5, 6)  # 교체가 아니라 신규 업로드(재생목록 미추가)
+NEW_EPS = (5, 6, 7)  # 교체가 아니라 신규 업로드(재생목록 미추가)
 
 LOG_FIELDS = (
     "timestamp", "ep", "old_id", "new_id", "file", "publishAt", "playlist_position",
