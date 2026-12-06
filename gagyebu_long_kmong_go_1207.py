@@ -125,19 +125,23 @@ def main() -> int:
     videos = {v["id"]: v for v in yt.videos().list(part="snippet", id=",".join(ids)).execute()["items"]}
     if set(videos) != set(ids):
         raise RuntimeError(f"조회 안 되는 영상: {sorted(set(ids) - set(videos))}")
+    def long_link(vid: str, description: str) -> str:
+        slug = first_slug.get(vid)
+        found = re.findall(re.escape(site) + r"/learn/([a-z0-9-]+)\.html", description)
+        if not slug or slug not in eps or not found or found[0] != slug:
+            raise RuntimeError(f"{vid}: 설명 첫 강좌 링크({found[:1]})가 설정의 첫 강좌({slug})와 다름 — 손으로 확인")
+        go = f"{site}{GO_PATH}?ep={eps[slug]}&from=yt"
+        if len(replace_kmong(description, kmong, go)) > 5000:
+            raise RuntimeError(f"{vid}: 설명이 5000자를 넘음")
+        return go
+
     plan = []
     for vid in ids:
         old = videos[vid]["snippet"].get("description", "")
         if kmong not in old:
             print(f"{vid} {videos[vid]['snippet']['title'][:24]}: 고칠 것 없음")
             continue
-        slug = first_slug.get(vid)
-        found = re.findall(re.escape(site) + r"/learn/([a-z0-9-]+)\.html", old)
-        if not slug or slug not in eps or not found or found[0] != slug:
-            raise RuntimeError(f"{vid}: 설명 첫 강좌 링크({found[:1]})가 설정의 첫 강좌({slug})와 다름 — 손으로 확인")
-        go = f"{site}{GO_PATH}?ep={eps[slug]}&from=yt"
-        if len(replace_kmong(old, kmong, go)) > 5000:
-            raise RuntimeError(f"{vid}: 설명이 5000자를 넘음")
+        go = long_link(vid, old)
         plan.append((vid, go))
         print(f"{vid} {videos[vid]['snippet']['title'][:24]}: {go}" + ("" if args.apply else " (미리보기)"))
     pl = yt.playlists().list(part="snippet,localizations", id=series).execute()["items"][0]
@@ -158,6 +162,10 @@ def main() -> int:
         fresh = yt.videos().list(part="snippet,localizations", id=vid).execute()["items"][0]
         backup(vid, fresh)
         s = fresh["snippet"]
+        if kmong not in s.get("description", ""):
+            print(f"{vid}: 그사이 고쳐져 건너뜀")
+            continue
+        go = long_link(vid, s.get("description", ""))  # 다시 읽은 설명으로 편 번호를 다시 확인한다
         new = replace_kmong(s.get("description", ""), kmong, go)
         body = {"title": s["title"], "description": new, "categoryId": s["categoryId"]}
         for key in ("tags", "defaultLanguage", "defaultAudioLanguage"):
@@ -184,6 +192,7 @@ def main() -> int:
         yt.playlists().update(part=part, body=body).execute()
         wait_until(lambda: yt.playlists().list(part="snippet,localizations", id=series).execute()["items"][0],
                    lambda a: a["snippet"].get("description") == snippet["description"] and a["snippet"]["title"] == s["title"]
+                   and a["snippet"].get("defaultLanguage") == s.get("defaultLanguage")
                    and a.get("localizations") == body.get("localizations", fresh.get("localizations")), series)
         print(f"재생목록 {series}: 반영·대조 확인")
 
