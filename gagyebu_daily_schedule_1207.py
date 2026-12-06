@@ -16,6 +16,7 @@ import argparse
 import datetime as dt
 import json
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -116,7 +117,12 @@ def main() -> int:
         status = {k: v for k, v in before["status"].items() if k not in READ_ONLY_STATUS}
         status["publishAt"] = new
         yt.videos().update(part="status", body={"id": vid, "status": status}).execute()
-        after = read(vid)
+        # 반영 직후 읽으면 옛 값이 나온다(2026-12-07 EP5 실측 — 몇 초 뒤엔 새 값). 새 값이 보일 때까지 최대 60초 다시 읽는다
+        for _ in range(12):
+            after = read(vid)
+            if when(after["status"].get("publishAt")) == when(new):
+                break
+            time.sleep(5)
         a, b = dict(after["status"]), dict(before["status"])
         if when(a.pop("publishAt", None)) != when(new):
             raise RuntimeError(f"{name} {vid}: 반영 뒤 publishAt 이 {after['status'].get('publishAt')}")
