@@ -7,3 +7,9 @@ videos.csv
 videos_*.csv
 *.log
 audit/
+# 반영 스크립트가 남기는 로컬 백업·실행 기록(채널 데이터, 공개 저장소에 올리지 않음)
+backup_*/
+*.bak_*
+logs_*.txt
+*_log_[0-9]*.csv
+unscheduled_*.json
