@@ -29,6 +29,9 @@ BLOG_PREFIX = "▶ 블로그 글로 보기"
 SHORTS_POSTS = {1: [1], 2: [2], 3: [3], 4: [4], 5: [5], 6: [6], 7: [7], 8: [8], 9: [9], 10: [10], 11: [11], 12: [12], 14: [13]}
 LONG_POSTS = {"2Mm0AHqEvHo": [1, 2], "INL-rJQ1XCg": [3, 4], "2QiAd4LnI1U": [5], "aSBZnsqNpGE": [6],
               "YlY7afjwmLs": [7], "Qzm0xWwU9Kc": [8], "DoMfCJR3rqc": [9, 10], "rhWhbQ432T0": [11, 12]}
+# 플러스 편 쇼츠(EP16~19, 2026-12-16) ↔ 블로그 14~17편. 블로그 글 번호(no)는 아직 순서표에 없어 제목 앞 「NN)」 로 찾는다 — 글이 blog.json 에 없거나 주소가 없으면 건너뜀.
+# 이 4편은 15편 재생목록 밖이라 영상 ID 로 직접 읽는다. 제목은 바꾸지 않는다.
+PLUS_POSTS = {"kB17OC4mBeI": "14)", "rlEbLKAjYoU": "15)", "gbwQ00aTZDo": "16)", "d42YkZ-OWP4": "17)"}
 OLD_TITLE = re.compile(r"^(?P<head>.+?) \| 엑셀 가계부 → 자동화 EP(?P<ep>\d+)(?P<end>\(완결\))? #Shorts$")
 NEW_TITLE = re.compile(r"^EP(?P<ep>\d+)\. (?P<head>.+?) \| 엑셀 가계부 → 자동화(?P<end>\(완결\))? #Shorts$")
 POST_URL = re.compile(r"^https://blog\.naver\.com/kinghama/\d+$")
@@ -52,6 +55,17 @@ def blog_urls() -> dict[int, str]:
                 raise RuntimeError(f"blog.json {p['no']}번 주소 꼴이 이상함: {u}")
             urls[p["no"]] = u
     return urls
+
+
+def plus_post_nos() -> dict[str, list[int] | None]:
+    posts = json.loads(BLOG_JSON.read_text(encoding="utf-8"))["posts"]
+    out = {}
+    for vid, head in PLUS_POSTS.items():
+        hit = [p["no"] for p in posts if str(p.get("title", "")).startswith(head)]
+        if len(hit) > 1:
+            raise RuntimeError(f"blog.json 에 「{head}」 로 시작하는 글이 {len(hit)}개")
+        out[vid] = hit or None
+    return out
 
 
 def ep_of(title: str) -> int:
@@ -135,7 +149,8 @@ def main() -> int:
     missing = [v for v in LONG_POSTS if v not in longs]
     if missing:
         raise RuntimeError(f"긴 영상 재생목록에 없는 영상: {missing}")
-    ids = shorts + list(LONG_POSTS)
+    plus = plus_post_nos()
+    ids = shorts + list(LONG_POSTS) + list(PLUS_POSTS)
     by_id = {}
     for k in range(0, len(ids), 50):
         for v in yt.videos().list(part="snippet,status", id=",".join(ids[k:k + 50])).execute()["items"]:
@@ -153,6 +168,8 @@ def main() -> int:
         old_t, old_d = video["snippet"]["title"], video["snippet"].get("description", "")
         if vid in shorts:
             t, nos = new_title(old_t), SHORTS_POSTS.get(ep_of(old_t))
+        elif vid in PLUS_POSTS:
+            t, nos = old_t, plus[vid]
         else:
             t, nos = old_t, LONG_POSTS[vid]
         d = new_description(old_d, nos, urls)
