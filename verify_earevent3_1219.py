@@ -17,6 +17,11 @@ print("desc same:", sn["description"] == row["description"])
 print("tags same:", sn.get("tags") == [t for t in row["tags"].split(";") if t])
 print("privacy:", st["privacyStatus"], "kids:", st.get("madeForKids"), "synthetic:", st.get("containsSyntheticMedia"))
 print("processing:", v.get("processingDetails", {}).get("processingStatus"))
+if (vid != row["video_id"] or sn["title"] != row["title"] or sn["description"] != row["description"]
+        or sorted(sn.get("tags", [])) != sorted(t for t in row["tags"].split(";") if t)):
+    raise SystemExit("[중단] CSV 에 적힌 영상과 다릅니다 — 아무것도 바꾸지 않음")
+if st.get("publishAt") and not go_public:
+    raise SystemExit("[중단] 예약된 영상입니다 — 상태를 쓰면 예약이 풀릴 수 있어 바꾸지 않음")
 body = {"id": vid, "status": {"privacyStatus": "public" if go_public else st["privacyStatus"],
                               "selfDeclaredMadeForKids": False,
                               "containsSyntheticMedia": False,

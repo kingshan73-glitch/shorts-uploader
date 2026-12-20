@@ -25,7 +25,8 @@ BACKUP = base.HERE / "backup_series19_1219"
 
 
 def swap(text: str, old: str, new: str, where: str) -> str:
-    if new in text and old not in text:
+    # D_NEW 는 D_OLD 를 품고 있어, 새 문구를 뺀 나머지에 옛 문구가 없으면 이미 반영된 것으로 본다
+    if text.count(new) == 1 and old not in text.replace(new, ""):
         return text
     if text.count(old) != 1:
         raise SystemExit(f"[오류] 바꿀 문구가 1곳이 아닙니다: {where}")
