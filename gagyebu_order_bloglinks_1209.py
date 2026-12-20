@@ -30,7 +30,7 @@ SHORTS_POSTS = {1: [1], 2: [2], 3: [3], 4: [4], 5: [5], 6: [6], 7: [7], 8: [8], 
 LONG_POSTS = {"2Mm0AHqEvHo": [1, 2], "INL-rJQ1XCg": [3, 4], "2QiAd4LnI1U": [5], "aSBZnsqNpGE": [6],
               "YlY7afjwmLs": [7], "Qzm0xWwU9Kc": [8], "DoMfCJR3rqc": [9, 10], "rhWhbQ432T0": [11, 12]}
 # 플러스 편 쇼츠(EP16~19, 2026-12-16) ↔ 블로그 14~17편. 블로그 글 번호(no)는 아직 순서표에 없어 제목 앞 「NN)」 로 찾는다 — 글이 blog.json 에 없거나 주소가 없으면 건너뜀.
-# 이 4편은 15편 재생목록 밖이라 영상 ID 로 직접 읽는다. 제목은 바꾸지 않는다.
+# 이 4편은 재생목록 맨 뒤(16~19번째, 2026-12-19 부터)이고 영상 ID 로 직접 읽는다. 제목은 바꾸지 않는다.
 PLUS_POSTS = {"kB17OC4mBeI": "14)", "rlEbLKAjYoU": "15)", "gbwQ00aTZDo": "16)", "d42YkZ-OWP4": "17)"}
 OLD_TITLE = re.compile(r"^(?P<head>.+?) \| 엑셀 가계부 → 자동화 EP(?P<ep>\d+)(?P<end>\(완결\))? #Shorts$")
 NEW_TITLE = re.compile(r"^EP(?P<ep>\d+)\. (?P<head>.+?) \| 엑셀 가계부 → 자동화(?P<end>\(완결\))? #Shorts$")
@@ -143,8 +143,10 @@ def main() -> int:
     if ch["snippet"].get("customUrl", "").lower() != EXPECTED_CHANNEL:
         raise RuntimeError(f"채널이 다름: {ch['snippet'].get('customUrl')}")
     shorts = playlist_ids(yt, config_value("YOUTUBE_PLAYLIST_URL").split("list=", 1)[1])
-    if len(shorts) != EXPECTED_SHORTS or len(set(shorts)) != EXPECTED_SHORTS:
-        raise RuntimeError(f"쇼츠 재생목록 {len(shorts)}개 — {EXPECTED_SHORTS}개여야 함")
+    # 2026-12-19 부터 재생목록 = 본편 15 + 플러스 편 4(EP16~19). 플러스 편은 아래에서 영상 ID 로 따로 다룬다
+    if shorts[EXPECTED_SHORTS:] != list(PLUS_POSTS) or len(set(shorts)) != len(shorts):
+        raise RuntimeError(f"쇼츠 재생목록 {len(shorts)}개 — 본편 {EXPECTED_SHORTS}개 뒤에 플러스 편 {len(PLUS_POSTS)}개가 순서대로 있어야 함: {shorts[EXPECTED_SHORTS:]}")
+    shorts = shorts[:EXPECTED_SHORTS]
     longs = playlist_ids(yt, config_value("YOUTUBE_LONG_PLAYLIST_URL").split("list=", 1)[1])
     missing = [v for v in LONG_POSTS if v not in longs]
     if missing:
