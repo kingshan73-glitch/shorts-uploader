@@ -25,7 +25,10 @@ def csv_row(path, video_id):
     try:
         with open(path, encoding="utf-8-sig", newline="") as file:
             reader = csv.DictReader(file)
-            missing = CSV_COLUMNS.difference(reader.fieldnames or ())
+            names = reader.fieldnames or []
+            if len(names) != len(set(names)):
+                raise SystemExit("[중단] CSV에 같은 이름의 열이 두 개 이상 있습니다.")
+            missing = CSV_COLUMNS.difference(names)
             if missing:
                 raise SystemExit(f"[중단] CSV에 필요한 열이 없습니다: {', '.join(sorted(missing))}")
             rows = [row for row in reader if row["video_id"] == video_id]
@@ -47,6 +50,16 @@ def lookup(videos, video_id):
 
 def normalize_description(value):
     return value.replace("\r\n", "\n").strip()
+
+
+def processing_failed(video):
+    processing = video.get("processingDetails", {}).get("processingStatus", "알 수 없음")
+    upload = video["status"].get("uploadStatus", "알 수 없음")
+    print("처리 상태:", processing, "업로드 상태:", upload)
+    failed = processing in ("failed", "terminated") or upload in ("failed", "rejected", "deleted")
+    if failed:
+        print("[중단] 유튜브가 처리하지 못했거나 거부한 영상입니다.")
+    return failed
 
 
 def main(argv=None, service=None) -> int:
@@ -72,7 +85,7 @@ def main(argv=None, service=None) -> int:
     matches = {
         "제목": snippet["title"] == row["title"],
         "설명": normalize_description(snippet["description"]) == normalize_description(row["description"]),
-        "태그": sorted(snippet.get("tags", [])) == sorted(tag for tag in row["tags"].split(";") if tag),
+        "태그": sorted(snippet.get("tags", [])) == sorted(tag.strip() for tag in row["tags"].split(";") if tag.strip()),
     }
     for label, same in matches.items():
         print(f"{label}: {'일치' if same else '불일치'}")
@@ -80,7 +93,8 @@ def main(argv=None, service=None) -> int:
     print("공개 상태:", status["privacyStatus"], "예약 시각:", status.get("publishAt", "없음"))
     print("아동용:", status.get("madeForKids", status.get("selfDeclaredMadeForKids", "알 수 없음")),
           "합성:", status.get("containsSyntheticMedia", "알 수 없음"))
-    print("처리 상태:", video.get("processingDetails", {}).get("processingStatus", "알 수 없음"))
+    if processing_failed(video):
+        return 1
     if not all(matches.values()):
         print("[중단] 영상과 CSV의 메타데이터가 다릅니다.")
         return 1
@@ -94,7 +108,8 @@ def main(argv=None, service=None) -> int:
     expected["containsSyntheticMedia"] = args.ai == "yes"
     videos.update(part="status", body={"id": args.video_id, "status": expected}).execute()
 
-    after = lookup(videos, args.video_id)["status"]
+    after_video = lookup(videos, args.video_id)
+    after = after_video["status"]
     print("변경 후 공개 상태:", after.get("privacyStatus", "알 수 없음"))
     mismatches = []
     for key, value in expected.items():
@@ -104,7 +119,7 @@ def main(argv=None, service=None) -> int:
         elif actual != value:
             mismatches.append(key)
             print(f"변경 후 {key} 불일치: 기대값 {value!r}, 조회값 {actual!r}")
-    return int(bool(mismatches))
+    return int(processing_failed(after_video) or bool(mismatches))
 
 
 if __name__ == "__main__":

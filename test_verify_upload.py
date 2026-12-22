@@ -123,3 +123,31 @@ class VerifyUploadTest(unittest.TestCase):
                 after[key] = wrong
                 self.read.side_effect = [self.response(self.status), self.response(after)]
                 self.assertEqual(self.invoke("--apply", "--ai", "no")[0], 1)
+
+    def test_tag_spaces_are_ignored_like_uploader(self):
+        self.write_csv(dict(self.row, tags=" 나 ; ; 가"))
+        self.assertEqual(self.invoke()[0], 0)
+
+    def test_duplicate_csv_column_stops(self):
+        with self.path.open("a+", encoding="utf-8", newline="") as file:
+            file.seek(0)
+            text = file.read()
+            file.truncate(0)
+            file.write(text.replace(",url", ",video_id,url", 1))
+        self.assertIn("같은 이름", self.invoke()[1])
+        self.service.videos.assert_not_called()
+
+    def test_failed_or_rejected_video_blocks_write(self):
+        for upload, processing in (("rejected", "succeeded"), ("failed", "failed"), ("uploaded", "terminated")):
+            with self.subTest(upload=upload, processing=processing):
+                response = self.response(dict(self.status, uploadStatus=upload))
+                response["items"][0]["processingDetails"]["processingStatus"] = processing
+                self.read.return_value = response
+                self.assertEqual(self.invoke()[0], 1)
+                self.assertEqual(self.invoke("--apply", "--ai", "no", "--public")[0], 1)
+        self.videos.update.assert_not_called()
+
+    def test_failure_found_after_write_returns_error(self):
+        after = self.response(dict(self.status, containsSyntheticMedia=False, uploadStatus="rejected"))
+        self.read.side_effect = [self.response(self.status), after]
+        self.assertEqual(self.invoke("--apply", "--ai", "no")[0], 1)
