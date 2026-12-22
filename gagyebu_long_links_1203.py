@@ -22,7 +22,7 @@ SITE_CONFIG = Path(r"D:\Claude\kinghama\life\ebook\build\site_config.py")
 PROMO = Path(r"D:\Claude\kinghama\life\outputs\promo_20261129")
 BACKUP_DIR = HERE / "backup_long_links_1203"
 EXPECTED_CHANNEL = "@jongsoohan7966"
-TITLE = re.compile(r"^엑셀 가계부 (\d+)편")
+TITLE = re.compile(r"^엑셀 가계부 (?:만들기 )?(\d+)편")
 ANCHOR = "글로 다시 보기"
 
 
