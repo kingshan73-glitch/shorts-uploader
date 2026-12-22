@@ -47,6 +47,18 @@ python manage_schedule.py --set-time 18:00 --apply  # 실제 변경
 - 첫 실행 때 인증 URL 이 콘솔에 찍힌다. 브라우저를 자동으로 열지 않는 이유는,
   자동으로 열면 스크립트를 띄운 쪽에서 제어할 수 없는 창이 떠 인증이 멈춘 채로 대기하기 때문이다.
 
+## 업로드 확인 (`verify_upload.py`)
+
+```
+python verify_upload.py <video_id> --csv videos.csv
+python verify_upload.py <video_id> --csv videos.csv --apply --ai no [--public]
+```
+
+기본 실행은 제목·설명·태그를 대조하고 영상 상태를 조회한다. 상태를 변경할 때는
+`--apply`와 `--ai yes|no`를 함께 지정한다. `--public`을 추가하면 공개로 바꾼다.
+메타데이터가 다르거나 영상이 예약되어 있으면 변경을 중단한다.
+관리용 토큰은 기본 `token_manage.json`이며 `--token`으로 다른 파일을 지정할 수 있다.
+
 ## 주의
 
 - Google Cloud 프로젝트가 **YouTube API 감사(compliance audit)를 통과하기 전**에는 이 API 로 올린 영상이
