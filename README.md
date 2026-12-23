@@ -25,12 +25,24 @@ pip install -r requirements.txt
 ## 실행
 
 ```
-python upload_shorts.py --dry-run          # CSV 검증만, 인증/네트워크 없음
+python upload_shorts.py --dry-run          # 실행 계획만 확인, 파일 변경과 인증 없음
 python upload_shorts.py                    # 실제 업로드 (첫 실행 시 브라우저 로그인, token.json 저장)
 python upload_shorts.py --privacy unlisted --limit 3
 ```
 
-옵션: `--csv`, `--dir`, `--privacy private|unlisted|public`, `--client-secret`, `--token`, `--limit N`, `--dry-run`
+옵션은 `--csv`, `--dir`, `--privacy private|unlisted|public`, `--client-secret`, `--token`, `--limit N`, `--dry-run`, `--force-reupload FILE` 이다.
+
+## 다시 실행해도 안전한 이유
+
+CSV 옆의 `<CSV 이름>.uploads.jsonl` 에 영상 내용의 SHA-256을 기준으로 업로드 시작과 결과를 남긴다. 파일명이 바뀌어도 같은 영상으로 본다.
+성공 기록을 CSV보다 먼저 저장하므로 CSV 저장에 실패해도 다음 실행에서 영상 ID와 URL을 복구한다.
+기록 확인과 복구는 `--limit` 의 업로드 개수에 포함되지 않는다.
+
+시작 기록만 있으면 유튜브 스튜디오에서 먼저 확인한다. 영상이 있으면 CSV에 `uploaded`, 영상 ID, URL을 직접 적는다.
+영상이 없으면 `--force-reupload "파일명.mp4"` 로 다시 올린다. 이 옵션은 여러 파일에 지정할 수 있으며,
+성공 기록이 있거나 CSV에서 이미 `uploaded` 인 영상은 이 옵션을 줘도 다시 올리지 않는다.
+기록은 CSV마다 따로라서 다른 CSV로 같은 영상을 올리면 막지 못한다. 기록 파일은 지우지 말고 CSV와 함께 보관한다.
+보호 범위는 `upload_shorts.py` 배치 실행이다. `upload_one` 만 가져다 쓰는 스크립트에는 적용되지 않는다.
 
 ## 예약 시각 관리 (`manage_schedule.py`)
 
