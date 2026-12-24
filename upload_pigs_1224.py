@@ -9,7 +9,7 @@ from pathlib import Path
 
 import upload_shorts as u
 
-CSV = "videos_pigs_1224.csv"
+CSV = "videos_pigs_a_1225.csv"  # A안판. 초록판 기록은 videos_pigs_1224.csv
 TOKEN = "token_manage.json"
 CHANNEL = "UCOJLKO6c_eSpp-PrITGcjBA"  # 해냄이
 

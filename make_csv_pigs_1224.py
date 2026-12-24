@@ -30,7 +30,7 @@ tags = "해냄에듀;중학교도덕;도덕수업;리플레이전래동화;아�
 assert len(title) <= 100, len(title)
 assert len(desc.encode("utf-8")) <= 5000 and "<" not in desc and ">" not in desc
 
-out = here / "videos_pigs_1224.csv"
+out = here / (sys.argv[2] if len(sys.argv) > 2 else "videos_pigs_1224.csv")
 # "x" = 이미 있으면 실패 — 덮어쓰면 업로드 기록이 사라진다
 with open(out, "x", encoding="utf-8-sig", newline="") as f:
     w = csv.writer(f)
