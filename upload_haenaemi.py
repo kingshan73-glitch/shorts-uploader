@@ -23,6 +23,8 @@ def main():
         rows = list(csv.DictReader(f))
     if len(rows) != 1 or any(rows[0][k] for k in ("video_id", "status", "publish_at")):
         sys.exit("[중단] CSV 는 아직 올리지 않은, 예약 없는 영상 한 줄이어야 합니다.")
+    if Path(rows[0]["file"]).name != rows[0]["file"]:
+        sys.exit("[중단] file 칸에는 videos/ 폴더 안 파일 이름만 적습니다.")
     if publish:
         from google.oauth2.credentials import Credentials
         from googleapiclient.discovery import build
@@ -31,6 +33,7 @@ def main():
         ids = [c["id"] for c in yt.channels().list(part="id", mine=True).execute().get("items", [])]
         if ids != [CHANNEL]:
             sys.exit(f"[중단] 해냄이 채널이 아닙니다: {ids}")
+        u.get_service = lambda *_: yt  # 채널을 확인한 바로 그 연결로 올린다
     u.SCOPES = ["https://www.googleapis.com/auth/youtube"]
     sys.argv = ["upload_shorts.py", "--csv", path, "--privacy", "public", "--token", TOKEN, *([] if publish else ["--dry-run"])]
     u.main()
