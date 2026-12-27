@@ -2,6 +2,7 @@
 """Shorts Batch Uploader - 로컬 폴더의 mp4 를 CSV 메타데이터로 본인 채널에 일괄 업로드."""
 import argparse
 import csv
+import errno
 import hashlib
 import json
 import os
@@ -9,7 +10,7 @@ import re
 import sys
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -17,6 +18,8 @@ SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 CSV_FIELDS = ["file", "title", "description", "tags", "publish_at", "status", "video_id", "url"]
 CHUNK_SIZE = 8 * 1024 * 1024
 MAX_RETRIES = 3
+FOLDER_LOCK_TIMEOUT = 10
+RESULT_LOCK_TIMEOUT = 120  # 이미 올린 영상의 결과 기록은 빠지면 안 되므로 더 오래 기다린다
 
 
 def parse_args():
@@ -30,6 +33,8 @@ def parse_args():
     p.add_argument("--limit", type=int, default=0, help="이번 실행에서 최대 N개만 업로드 (0=전부)")
     p.add_argument("--force-reupload", metavar="FILE", action="append", default=[],
                    help="결과 불명으로 멈춘 파일을 스튜디오에서 없는 것을 확인한 뒤 다시 올림 (여러 번 지정 가능)")
+    p.add_argument("--allow-duplicate", metavar="FILE", action="append", default=[],
+                   help="다른 채널에 올릴 파일의 다른 CSV 기록을 무시 (여러 번 지정 가능)")
     return p.parse_args()
 
 
@@ -69,9 +74,15 @@ def write_csv(path, rows):
 
 
 @contextmanager
-def journal_lock(path):
+def journal_lock(path, *, temporary=False):
     # CSV는 교체되므로 재실행과 동시 실행은 교체하지 않는 기록 파일로 조정한다.
-    with path.open("ab", buffering=0) as f:
+    if temporary and os.name == "nt":
+        # 공용 잠금 파일은 Windows에서 마지막 핸들이 닫힐 때 지운다.
+        fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_BINARY | os.O_TEMPORARY)
+        stream = os.fdopen(fd, "wb", buffering=0)
+    else:
+        stream = path.open("ab", buffering=0)
+    with stream as f:
         if os.name == "nt":
             import msvcrt
 
@@ -80,11 +91,45 @@ def journal_lock(path):
             try:
                 msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
             except OSError as e:
+                if temporary:
+                    raise
                 raise OSError("같은 CSV 로 다른 업로드가 실행 중입니다. 끝난 뒤 다시 실행하세요.") from e
         else:
             import fcntl
 
             fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if temporary:
+                # 앞 실행이 지운 파일을 이미 열어 둔 경우 새 잠금 파일로 다시 시도한다.
+                try:
+                    current = path.stat()
+                except FileNotFoundError:
+                    current = None
+                if current is None or not os.path.samestat(current, os.fstat(f.fileno())):
+                    raise BlockingIOError(errno.EAGAIN, "공용 잠금 파일이 교체됐습니다.")
+                try:
+                    yield
+                finally:
+                    path.unlink()
+                return
+        yield
+
+
+@contextmanager
+def folder_lock(path, timeout=None):
+    deadline = time.monotonic() + (FOLDER_LOCK_TIMEOUT if timeout is None else timeout)
+    with ExitStack() as locks:
+        while True:
+            try:
+                locks.enter_context(journal_lock(path, temporary=True))
+            except OSError as e:
+                if e.errno not in (errno.EACCES, errno.EAGAIN):
+                    raise
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise OSError(f"{path}: 같은 폴더의 다른 실행이 공용 잠금을 사용 중입니다. 끝난 뒤 다시 실행하세요.") from e
+                time.sleep(min(0.1, remaining))
+            else:
+                break
         yield
 
 
@@ -117,6 +162,28 @@ def read_journal(path):
             if states.get(digest, (None, None))[0] != "uploaded":  # 한 번 성공한 영상은 뒤 기록이 덮지 못한다
                 states[digest] = (event, vid)
     return states
+
+
+def read_other_journals(journal):
+    states = {}
+    priority = {"failed": 0, "started": 1, "uploaded": 2}
+    for path in sorted(journal.parent.glob("*.uploads.jsonl")):
+        if path == journal:
+            continue
+        for digest, (event, vid) in read_journal(path).items():
+            if digest not in states or priority[event] > priority[states[digest][0]]:
+                states[digest] = (event, vid, path)
+    return states
+
+
+def duplicate_result(i, name, state):
+    event, vid, path = state
+    if event == "uploaded":
+        url = f"https://youtu.be/{vid}"
+        print(f"[{i}] {name}: 다른 업로드 기록 {path}에 이미 업로드됨, 건너뜀 (ID {vid} | URL {url})")
+        return name, vid, url, "실패"
+    print(f"[{i}] {name}: 다른 업로드 기록 {path}의 업로드 결과 불명, 건너뜀.")
+    return name, "", "", "실패"
 
 
 def append_event(path, key, event, video_id=None):
@@ -238,15 +305,24 @@ def save_upload_result(csv_path, rows, row, vid):
 
 def run_batch(a, journal):
     states = read_journal(journal)
+    lock = journal.with_name("all.uploads.lock")
+    if a.dry_run:
+        other_states = read_other_journals(journal)
+    else:
+        with folder_lock(lock):
+            other_states = read_other_journals(journal)
     rows = read_csv(a.csv)
     print(f"[시작] CSV {a.csv} ({len(rows)}행), 폴더 {a.dir}, 공개설정 {a.privacy}"
           + (", DRY-RUN" if a.dry_run else ""))
 
     results = []  # (파일명, 영상 ID, URL, 처리 결과)
     forced = set(a.force_reupload)
-    unknown = forced - {row["file"] for row in rows}
-    if unknown:
-        raise ValueError("--force-reupload 파일이 CSV 에 없습니다: " + ", ".join(sorted(unknown)))
+    allowed = set(a.allow_duplicate)
+    names = {row["file"] for row in rows}
+    for option, selected in (("--force-reupload", forced), ("--allow-duplicate", allowed)):
+        unknown = selected - names
+        if unknown:
+            raise ValueError(f"{option} 파일이 CSV 에 없습니다: " + ", ".join(sorted(unknown)))
     youtube = None
     done = 0
     for i, row in enumerate(rows, 1):
@@ -280,6 +356,11 @@ def run_batch(a, journal):
                     result = "CSV 저장 실패"
             results.append((name, vid, url, result))
             continue
+        if key is not None and name not in allowed:
+            other = other_states.get(key[1])
+            if other and other[0] != "failed":
+                results.append(duplicate_result(i, name, other))
+                continue
         if event == "started" and row["file"] not in forced:
             print(f"[{i}] {name}: 업로드 결과 불명, 건너뜀. 유튜브 스튜디오에서 확인하세요. "
                   f'영상이 있으면 CSV에 직접 적고, 없을 때만 --force-reupload "{name}"으로 다시 올리세요.')
@@ -314,13 +395,19 @@ def run_batch(a, journal):
             youtube = get_service(a.client_secret, a.token)
         from googleapiclient.errors import HttpError
 
-        print(f"[{i}] {name}: 업로드 시작")
         try:
-            append_event(journal, key, "started")
+            with folder_lock(lock):
+                other_states = read_other_journals(journal)
+                other = other_states.get(key[1])
+                if name not in allowed and other and other[0] != "failed":
+                    results.append(duplicate_result(i, name, other))
+                    continue
+                append_event(journal, key, "started")
         except (Exception, KeyboardInterrupt) as e:
             print(f"[{i}] {name}: 시작 기록 저장 실패, 배치 중단 - {e}")
             results.append((name, "", "", "실패"))
             break
+        print(f"[{i}] {name}: 업로드 시작")
         states[key[1]] = ("started", None)
         forced.discard(row["file"])
         try:
@@ -333,7 +420,8 @@ def run_batch(a, journal):
                 reason = f"HTTP {e.resp.status}" if isinstance(e, HttpError) else type(e).__name__
                 print(f"[{i}] {name}: 업로드 실패, 유튜브에 올라가지 않음 ({reason})")
                 try:
-                    append_event(journal, key, "failed")
+                    with folder_lock(lock, RESULT_LOCK_TIMEOUT):
+                        append_event(journal, key, "failed")
                 except (Exception, KeyboardInterrupt) as journal_error:
                     print(f"[{i}] {name}: 실패 기록 저장 실패, 배치 중단 - {journal_error}")
                     break
@@ -350,7 +438,8 @@ def run_batch(a, journal):
             url = f"https://youtu.be/{vid}"
             journal_ok = True
             try:
-                append_event(journal, key, "uploaded", vid)
+                with folder_lock(lock, RESULT_LOCK_TIMEOUT):
+                    append_event(journal, key, "uploaded", vid)
                 states[key[1]] = ("uploaded", vid)
             except (Exception, KeyboardInterrupt) as e:
                 journal_ok = False

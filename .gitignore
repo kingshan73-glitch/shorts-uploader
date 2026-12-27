@@ -6,6 +6,7 @@ __pycache__/
 videos.csv
 videos_*.csv
 *.uploads.jsonl
+*.uploads.lock
 *.uploads.tmp
 *.log
 audit/

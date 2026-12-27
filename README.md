@@ -30,7 +30,7 @@ python upload_shorts.py                    # 실제 업로드 (첫 실행 시 �
 python upload_shorts.py --privacy unlisted --limit 3
 ```
 
-옵션은 `--csv`, `--dir`, `--privacy private|unlisted|public`, `--client-secret`, `--token`, `--limit N`, `--dry-run`, `--force-reupload FILE` 이다.
+옵션은 `--csv`, `--dir`, `--privacy private|unlisted|public`, `--client-secret`, `--token`, `--limit N`, `--dry-run`, `--force-reupload FILE`, `--allow-duplicate FILE` 이다.
 
 ## 다시 실행해도 안전한 이유
 
@@ -41,8 +41,15 @@ CSV 옆의 `<CSV 이름>.uploads.jsonl` 에 영상 내용의 SHA-256을 기준�
 시작 기록만 있으면 유튜브 스튜디오에서 먼저 확인한다. 영상이 있으면 CSV에 `uploaded`, 영상 ID, URL을 직접 적는다.
 영상이 없으면 `--force-reupload "파일명.mp4"` 로 다시 올린다. 이 옵션은 여러 파일에 지정할 수 있으며,
 성공 기록이 있거나 CSV에서 이미 `uploaded` 인 영상은 이 옵션을 줘도 다시 올리지 않는다.
-기록은 CSV마다 따로라서 다른 CSV로 같은 영상을 올리면 막지 못한다. 기록 파일은 지우지 말고 CSV와 함께 보관한다.
-보호 범위는 `upload_shorts.py` 배치 실행이다. `upload_one` 만 가져다 쓰는 스크립트에는 적용되지 않는다.
+
+같은 폴더의 다른 CSV 기록도 확인한다. 같은 영상의 성공 기록이나 결과 불명인 시작 기록이 있으면 해당 기록을 알리고 실패로 처리한다.
+성공 기록이면 영상 ID와 URL도 표시하며, 현재 CSV는 그대로 둔다. 여러 CSV를 동시에 실행해도 업로드 직전 공용 잠금 안에서 다시 확인한다.
+다른 채널에 일부러 올릴 때만 `--allow-duplicate "파일명.mp4"` 를 사용한다. 여러 번 지정할 수 있으며 현재 CSV의 기록 판정은 그대로 적용된다.
+`--force-reupload` 는 다른 CSV 기록에 적용되지 않는다. `--dry-run` 도 같은 판정을 표시하며 파일을 만들거나 바꾸지 않는다.
+기록 파일은 지우지 말고 CSV와 함께 보관한다.
+
+기록 기능 도입 전에 올린 영상, 다시 렌더해 파일 내용이 달라진 영상, `upload_one` 만 가져다 쓰는 스크립트의 업로드,
+다른 폴더에 있는 CSV를 통한 업로드는 이 기능으로 막을 수 없다.
 
 ## 예약 시각 관리 (`manage_schedule.py`)
 

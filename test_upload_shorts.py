@@ -5,7 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -22,7 +22,7 @@ def http_error(status, not_uploaded=False):
     return error
 
 
-class UploadBatchTest(unittest.TestCase):
+class BatchFixture(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -66,6 +66,8 @@ class UploadBatchTest(unittest.TestCase):
                 uploader.main()
         return exited.exception.code, stdout.getvalue() + stderr.getvalue()
 
+
+class UploadBatchTest(BatchFixture):
     def test_events_are_synced_before_upload_and_csv(self):
         real_sync = os.fsync
         real_write = uploader.write_csv
@@ -306,6 +308,186 @@ class UploadBatchTest(unittest.TestCase):
         self.service.assert_not_called()
         self.upload.assert_not_called()
         self.assertEqual(self.invoke()[0], 0)
+
+
+class CrossCsvTest(BatchFixture):
+    def other(self, event, vid=None, *, journal="다른.uploads.jsonl", name=None):
+        path = self.root / journal
+        uploader.append_event(path, (name or "원래 파일명.mp4", self.key(self.first)[1]), event, vid)
+        return path
+
+    def test_other_uploaded_blocks_without_changing_csv(self):
+        path = self.other("uploaded", "다른ID")
+        before = self.csv.read_bytes(), path.read_bytes()
+        code, output = self.invoke()
+        self.assertEqual(code, 1, output)
+        for value in (path.name, "다른ID", "https://youtu.be/다른ID", "실패 1건"):
+            self.assertIn(value, output)
+        self.assertEqual((self.csv.read_bytes(), path.read_bytes()), before)
+        self.service.assert_not_called()
+        self.upload.assert_not_called()
+
+    def test_other_started_blocks(self):
+        path = self.other("started")
+        code, output = self.invoke()
+        self.assertEqual(code, 1, output)
+        self.assertIn(path.name, output)
+        self.assertIn("결과 불명", output)
+        self.upload.assert_not_called()
+
+    def test_other_failed_allows_upload(self):
+        path = self.other("started")
+        self.other("failed")
+        before = path.read_bytes()
+        self.assertEqual(self.invoke()[0], 0)
+        self.upload.assert_called_once()
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_other_records_prefer_uploaded_then_started(self):
+        failed = self.other("failed", journal="a.uploads.jsonl")
+        started = self.other("started", journal="b.uploads.jsonl")
+        code, output = self.invoke()
+        self.assertEqual(code, 1, output)
+        self.assertIn(started.name, output)
+        self.assertNotIn(failed.name, output)
+        uploaded = self.other("uploaded", "다른ID", journal="c.uploads.jsonl")
+        code, output = self.invoke()
+        self.assertEqual(code, 1, output)
+        self.assertIn(uploaded.name, output)
+        self.assertNotIn(started.name, output)
+        self.upload.assert_not_called()
+
+    def test_allow_duplicate_only_named_files(self):
+        third = "셋.mp4"
+        (self.root / third).write_bytes(b"third")
+        self.rows(self.first, self.second, third)
+        other = self.other("uploaded", "다른ID")
+        uploader.append_event(other, self.key(self.second), "started")
+        uploader.append_event(other, self.key(third), "started")
+        code, output = self.invoke("--allow-duplicate", self.first, "--allow-duplicate", self.second)
+        self.assertEqual(code, 1, output)
+        self.assertEqual([call.args[1] for call in self.upload.call_args_list],
+                         [str(self.root / self.first), str(self.root / self.second)])
+
+    def test_allow_duplicate_respects_own_started_and_uploaded(self):
+        self.other("uploaded", "다른ID")
+        self.record("started")
+        code, output = self.invoke("--allow-duplicate", self.first)
+        self.assertEqual(code, 1, output)
+        self.assertIn("--force-reupload", output)
+        self.record("uploaded", vid="내ID")
+        self.assertEqual(self.invoke("--allow-duplicate", self.first)[0], 0)
+        self.assertEqual(uploader.read_csv(self.csv)[0]["video_id"], "내ID")
+        self.upload.assert_not_called()
+
+    def test_force_reupload_cannot_override_other_uploaded(self):
+        self.record("started")
+        path = self.other("uploaded", "다른ID")
+        code, output = self.invoke("--force-reupload", self.first)
+        self.assertEqual(code, 1, output)
+        self.assertIn(path.name, output)
+        self.upload.assert_not_called()
+
+    def test_unknown_allow_duplicate_stops_before_upload(self):
+        code, output = self.invoke("--allow-duplicate", "오타.mp4")
+        self.assertEqual(code, 1, output)
+        self.assertIn("--allow-duplicate 파일이 CSV 에 없습니다", output)
+        self.assertIn("오타.mp4", output)
+        self.service.assert_not_called()
+        self.upload.assert_not_called()
+
+    def test_corrupt_other_journal_stops_even_with_override(self):
+        path = self.root / "깨진.uploads.jsonl"
+        path.write_bytes(b"{\n")
+        for args in ((), ("--dry-run",)):
+            code, output = self.invoke("--allow-duplicate", self.first, *args)
+            self.assertEqual(code, 1, output)
+            self.assertIn(path.name, output)
+            self.assertIn("1번째 줄", output)
+        self.service.assert_not_called()
+        self.upload.assert_not_called()
+
+    def test_cross_csv_dry_run_does_not_create_or_change_files(self):
+        path = self.other("uploaded", "다른ID")
+
+        def snapshot():
+            return {path.name: path.read_bytes() for path in self.root.iterdir()}
+
+        before = snapshot()
+        code, output = self.invoke("--dry-run")
+        self.assertEqual(code, 1, output)
+        self.assertIn(path.name, output)
+        self.assertEqual(snapshot(), before)
+        code, output = self.invoke("--dry-run", "--allow-duplicate", self.first)
+        self.assertEqual(code, 0, output)
+        self.assertIn("업로드 예정", output)
+        self.assertEqual(snapshot(), before)
+        self.service.assert_not_called()
+        self.upload.assert_not_called()
+
+    def test_other_journal_created_before_upload_is_checked_again(self):
+        def authenticate(*args):
+            self.other("started")
+            return Mock()
+
+        self.service.side_effect = authenticate
+        code, output = self.invoke()
+        self.assertEqual(code, 1, output)
+        self.assertIn("다른.uploads.jsonl", output)
+        self.assertEqual(self.records(), [])
+        self.upload.assert_not_called()
+
+    def test_busy_folder_lock_prevents_upload(self):
+        lock = self.root / "all.uploads.lock"
+        with ExitStack() as locks, patch.object(uploader, "FOLDER_LOCK_TIMEOUT", 0.01):
+            def authenticate(*args):
+                locks.enter_context(uploader.journal_lock(lock, temporary=True))
+                return Mock()
+
+            self.service.side_effect = authenticate
+            code, output = self.invoke()
+        self.assertEqual(code, 1, output)
+        self.assertIn(lock.name, output)
+        self.assertFalse(lock.exists())
+        self.assertEqual(self.records(), [])
+        self.upload.assert_not_called()
+
+    def test_result_record_waits_longer_than_folder_lock_timeout(self):
+        lock = self.root / "all.uploads.lock"
+        with ExitStack() as locks, patch.object(uploader, "FOLDER_LOCK_TIMEOUT", 0):
+            def upload(youtube, path, body):
+                locks.enter_context(uploader.journal_lock(lock, temporary=True))
+                return "가짜ID"
+
+            self.upload.side_effect = upload
+            self.sleep.side_effect = lambda seconds: locks.close()
+            code, output = self.invoke()
+        self.assertEqual(code, 0, output)
+        self.assertEqual([r["event"] for r in self.records()], ["started", "uploaded"])
+
+    def test_folder_lock_is_released_during_upload(self):
+        same_csv = self.root / "같은 영상.csv"
+        other_csv = self.root / "다른 영상.csv"
+        uploader.write_csv(same_csv, [dict(file=self.first, title="합성 제목")])
+        uploader.write_csv(other_csv, [dict(file=self.second, title="합성 제목")])
+
+        def upload(youtube, path, body):
+            if path == str(self.root / self.first):
+                self.assertEqual(self.records()[0]["event"], "started")
+                code, output = self.invoke("--csv", str(same_csv))
+                self.assertEqual(code, 1, output)
+                self.assertIn(self.journal.name, output)
+                self.assertIn("결과 불명", output)
+                code, output = self.invoke("--csv", str(other_csv))
+                self.assertEqual(code, 0, output)
+            return "가짜ID"
+
+        self.upload.side_effect = upload
+        with patch.object(uploader, "FOLDER_LOCK_TIMEOUT", 0.01):
+            code, output = self.invoke()
+        self.assertEqual(code, 0, output)
+        self.assertEqual([call.args[1] for call in self.upload.call_args_list],
+                         [str(self.root / self.first), str(self.root / self.second)])
 
 
 class UploadRequestTest(unittest.TestCase):
