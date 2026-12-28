@@ -115,6 +115,8 @@ def make_plan(state: dict, channel_id: str) -> dict:
         if set(v.get("localizations", {})) - {"ko"}:
             raise SystemExit(f"[오류] 다른 언어 설명이 있습니다: {vid}")
         new = swap(old, VIDEO_SWAP, vid)
+        if v.get("localizations", {}).get("ko", {}).get("description", new) not in (old, new, new.replace(VIDEO_SWAP[0][1], VIDEO_SWAP[0][0])):
+            raise SystemExit(f"[오류] ko 설명이 본문과 달라 덮어쓰면 지워집니다: {vid}")
         if new != old or v.get("localizations", {}).get("ko", {}).get("description", new) != new:
             if not v["snippet"].get("defaultAudioLanguage") or not v["snippet"].get("defaultLanguage"):
                 raise SystemExit(f"[오류] 언어 값이 비어 고치면 바뀔 수 있습니다: {vid}")
@@ -291,7 +293,8 @@ def write_texts(yt, before: dict, plan: dict, channel_id: str) -> None:
         yt.channels().update(part="brandingSettings", body={"id": channel_id, "brandingSettings": {"channel": plan["channel"]}}).execute()
         print("[채널 소개]")
     if plan["locs"]:
-        unchanged(read_channel(yt, channel_id)["localizations"] == before["channel"]["localizations"], "채널 번역")
+        # 채널 소개를 고치면 번역이 저절로 따라올 수 있어, 이미 목표값인 것도 허용한다
+        unchanged(read_channel(yt, channel_id)["localizations"] in (before["channel"]["localizations"], plan["locs"]), "채널 번역")
         yt.channels().update(part="localizations", body={"id": channel_id, "localizations": plan["locs"]}).execute()
         print("[채널 번역]")
     if plan["comment"]:
@@ -319,7 +322,9 @@ def main(argv: list[str] | None = None, yt=None, wait: float = 5) -> int:
         return 0
     BACKUP.mkdir(exist_ok=True)
     path = BACKUP / f"before_{plan['stage']}_{dt.datetime.now():%Y%m%d_%H%M%S_%f}.json"
-    path.write_bytes(json.dumps(before, ensure_ascii=False, indent=1).encode("utf-8"))
+    part = path.with_suffix(".tmp")  # 다 쓴 뒤 이름을 바꿔, 끊겨도 잘린 백업이 기준이 되지 않게 한다
+    part.write_bytes(json.dumps(before, ensure_ascii=False, indent=1).encode("utf-8"))
+    part.replace(path)
     print("[백업]", path)
     oldest = min(BACKUP.glob(f"before_{plan['stage']}_*.json"))
     first = json.loads(oldest.read_bytes().decode("utf-8"))
