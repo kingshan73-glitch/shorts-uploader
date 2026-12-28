@@ -2,7 +2,7 @@
 """쇼츠 시리즈 옛 편수 문구 → 21편(1회용, 2026-12-28 준비). 기본은 미리보기, --apply 로 반영.
 
 1) 공개된 EP20·21 을 시리즈 재생목록 끝에 추가 — 12/30·1/2 각각 돌린다
-2) EP20·21 이 모두 공개된 뒤에만: 재생목록 제목·설명, 쇼츠 EP1~19 설명, 채널 소개(+en_US 번역), EP1 고정 댓글
+2) EP20·21 이 모두 공개된 뒤에만: 재생목록 제목·설명, 쇼츠 EP1~19 설명, EP15 「완결」 표기 삭제, 채널 소개(+en_US 번역), EP1 고정 댓글
 이미 반영된 것은 건너뛰므로 중간에 끊기면 그대로 다시 실행한다. 대조 기준은 늘 그 단계(공개된 새 편 수)의 첫 백업이라,
 앞 실행이 잘못 바꾼 값이나 그 사이 손으로 고친 값도 「다름」으로 나온다.
 """
@@ -32,6 +32,8 @@ PL_DESC_SWAP = [("플러스 추가 기능(EP16~19)", "플러스 추가 기능(EP
 CHANNEL_SWAP = [(SERIES + "15편", SERIES + "21편")]
 COMMENT_SWAP = [(SERIES + "15편", SERIES + "21편")]
 COMMENT_DROP = "다음 화(EP2)는 12월 2일 저녁 7시에 올라옵니다.\n\n"
+DONE_VIDEO = "0ud0-ZbLZYA"  # EP15 — 뒤에 플러스 편이 이어져 「완결」 표기를 뺀다(2026-12-28 팀장)
+DONE_TITLE, DONE_DESC = "(완결)", " 시리즈 완결."
 BACKUP = base.HERE / "backup_series21_0102"
 SNIPPET_KEYS = ("title", "description", "tags", "categoryId", "defaultLanguage", "defaultAudioLanguage")
 
@@ -45,6 +47,21 @@ def swap(text: str, pairs: list[tuple[str, str]], where: str) -> str:
         elif found != (0, 1):
             raise SystemExit(f"[오류] 바꿀 문구 개수가 예상과 다릅니다: {where} (옛 {found[0]}, 새 {found[1]})")
     return text
+
+
+def drop(text: str, old: str, where: str) -> str:
+    if text.count(old) > 1:
+        raise SystemExit(f"[오류] 뺄 문구가 여러 곳입니다: {where}")
+    return text.replace(old, "")
+
+
+def new_desc(text: str, vid: str) -> str:
+    text = swap(text, VIDEO_SWAP, vid)
+    return drop(text, DONE_DESC, vid) if vid == DONE_VIDEO else text
+
+
+def new_title(text: str, vid: str) -> str:
+    return drop(text, DONE_TITLE, vid) if vid == DONE_VIDEO else text
 
 
 def read_videos(yt, ids: list[str]) -> dict:
@@ -105,7 +122,7 @@ def make_plan(state: dict, channel_id: str) -> dict:
     if len(now) > len(want_order):
         raise SystemExit("[오류] 공개되지 않은 편이 이미 재생목록에 있습니다")
     plan = {"want_order": want_order, "add": want_order[len(now):], "texts": all(public), "stage": sum(public),
-            "videos": {}, "playlist": None, "channel": None, "locs": None, "comment": None}
+            "videos": {}, "titles": {}, "playlist": None, "channel": None, "locs": None, "comment": None}
     if not plan["texts"]:
         return plan
 
@@ -114,13 +131,14 @@ def make_plan(state: dict, channel_id: str) -> dict:
         old = v["snippet"]["description"]
         if set(v.get("localizations", {})) - {"ko"}:
             raise SystemExit(f"[오류] 다른 언어 설명이 있습니다: {vid}")
-        new = swap(old, VIDEO_SWAP, vid)
-        if v.get("localizations", {}).get("ko", {}).get("description", new) not in (old, new, new.replace(VIDEO_SWAP[0][1], VIDEO_SWAP[0][0])):
-            raise SystemExit(f"[오류] ko 설명이 본문과 달라 덮어쓰면 지워집니다: {vid}")
-        if new != old or v.get("localizations", {}).get("ko", {}).get("description", new) != new:
+        new, title = new_desc(old, vid), new_title(v["snippet"]["title"], vid)
+        ko = v.get("localizations", {}).get("ko") or {"title": title, "description": new}
+        if new_desc(ko["description"], vid) != new or new_title(ko["title"], vid) != title:
+            raise SystemExit(f"[오류] ko 제목·설명이 본문과 달라 덮어쓰면 지워집니다: {vid}")
+        if (new, title) != (old, v["snippet"]["title"]) or (ko["description"], ko["title"]) != (new, title):
             if not v["snippet"].get("defaultAudioLanguage") or not v["snippet"].get("defaultLanguage"):
                 raise SystemExit(f"[오류] 언어 값이 비어 고치면 바뀔 수 있습니다: {vid}")
-            plan["videos"][vid] = new
+            plan["videos"][vid], plan["titles"][vid] = new, title
 
     pl = state["playlist"]
     if set(pl.get("localizations", {})) != {"ko"} or not pl["snippet"].get("defaultLanguage"):
@@ -173,9 +191,9 @@ def expected(before: dict, plan: dict) -> dict:
     e = copy.deepcopy(before)
     e["order"] = plan["want_order"]
     for vid, d in plan["videos"].items():
-        e["videos"][vid]["snippet"]["description"] = d
+        e["videos"][vid]["snippet"].update(title=plan["titles"][vid], description=d)
         if "ko" in e["videos"][vid].get("localizations", {}):
-            e["videos"][vid]["localizations"]["ko"]["description"] = d
+            e["videos"][vid]["localizations"]["ko"].update(title=plan["titles"][vid], description=d)
     if plan["playlist"]:
         e["playlist"]["snippet"].update(plan["playlist"]["snippet"])
         e["playlist"]["localizations"] = plan["playlist"]["localizations"]
@@ -224,6 +242,7 @@ def show(before: dict, plan: dict) -> None:
     pairs = [("재생목록 제목", before["playlist"]["snippet"]["title"], after["playlist"]["snippet"]["title"]),
              ("재생목록 설명", before["playlist"]["snippet"]["description"], after["playlist"]["snippet"]["description"])]
     pairs += [(f"재생목록 ko {k}", before["playlist"]["localizations"]["ko"][k], after["playlist"]["localizations"]["ko"][k]) for k in ("title", "description")]
+    pairs += [("EP15 제목", before["videos"][DONE_VIDEO]["snippet"]["title"], after["videos"][DONE_VIDEO]["snippet"]["title"])]
     pairs += [(f"EP{n} 설명", before["videos"][v]["snippet"]["description"], after["videos"][v]["snippet"]["description"]) for n, v in enumerate(FIRST19, 1)]
     pairs += [("채널 소개", before["channel"]["brandingSettings"]["channel"]["description"], after["channel"]["brandingSettings"]["channel"]["description"]),
               ("채널 번역", before["channel"]["localizations"]["en_US"]["description"], after["channel"]["localizations"]["en_US"]["description"]),
@@ -286,7 +305,7 @@ def write_texts(yt, before: dict, plan: dict, channel_id: str) -> None:
         now = read_videos(yt, [vid])[vid]
         unchanged(all(now["snippet"].get(k) == before["videos"][vid]["snippet"].get(k) for k in SNIPPET_KEYS)
                   and now.get("localizations") == before["videos"][vid].get("localizations"), vid)
-        yt.videos().update(part="snippet", body={"id": vid, "snippet": base.preserved_snippet(before["videos"][vid], d)}).execute()
+        yt.videos().update(part="snippet", body={"id": vid, "snippet": {**base.preserved_snippet(before["videos"][vid], d), "title": plan["titles"][vid]}}).execute()
         print("[설명]", vid)
     if plan["channel"]:
         unchanged(read_channel(yt, channel_id)["brandingSettings"] == before["channel"]["brandingSettings"], "채널 소개")
