@@ -1,6 +1,6 @@
 """도덕 수업 해냄 자료집 세 가지(철학 소설·그림책 여행·리플레이 전래동화) 쇼츠 업로드 CSV — 해냄이.
 근거 shorts-content/outputs/도덕자료집_쇼츠_20261228/대본.md
-사용: python make_csv_moralbooks_1228.py <videos/ 폴더 안 파일 이름>
+사용: python make_csv_moralbooks_1228.py <videos/ 폴더 안 파일 이름> [새 CSV 이름]
 """
 import csv
 import sys
@@ -37,7 +37,7 @@ assert len(desc.encode("utf-8")) <= 5000
 desc = desc.replace(" > ", " → ")
 assert "<" not in desc and ">" not in desc
 
-out = here / "videos_moralbooks_1228.csv"
+out = here / (sys.argv[2] if len(sys.argv) > 2 else "videos_moralbooks_1228.csv")
 assert not out.exists(), "이미 있음 — 덮어쓰면 업로드 기록이 사라진다"
 with open(out, "x", encoding="utf-8-sig", newline="") as f:
     w = csv.writer(f)
